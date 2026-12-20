@@ -98,7 +98,6 @@ function updateUI() {
 function submit() {
   const val = parseInt(inputEl.value, 10);
   if (isNaN(val) || val < 0 || val > 9) {
-    resultEl.textContent = 'Please enter a number from 0 to 9.';
     resultEl.className = 'result';
     return;
   }

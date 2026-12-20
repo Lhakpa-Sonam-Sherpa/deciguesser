@@ -34,25 +34,24 @@ h1 {
   color: #666;
   font-size: 14px;
   margin-top: -8px;
-  margin-bottom: 24px;
+  margin-bottom: 32px;
 }
 
 .stats {
   font-size: 13px;
-  color: #555;
-  padding: 12px;
-  background: #f5f5f7;
+  padding: 0px 4px;
   border-radius: 8px;
-  margin-bottom: 16px;
+  margin-bottom: 24px;
+  font-weight: 500;
 }
 
 .prediction {
-  font-size: 16px;
-  padding: 16px;
-  background: #eef4ff;
+  font-size: 12px;
+  padding: 12px;
+  color: #555;
+  background: #f5f5f7;
   border-radius: 8px;
   margin-bottom: 16px;
-  font-weight: 500;
 }
 
 .input-row {
@@ -107,13 +106,18 @@ button:hover {
 
 .reset {
   background: transparent;
-  color: #999;
+  color: #c0392b;
   font-size: 13px;
-  padding: 8px 0;
-  margin-top: 16px;
+  padding: 8px 5px;
+  margin-top: 24px;
+  border: 1px solid #c0392b;
+  transition:
+    transform 0.4s ease,
+    color 0.2s ease-in,
+    background-color 0.3s ease;
 }
 
 .reset:hover {
-  background: transparent;
-  color: #c0392b;
+  background: #c0392b;
+  color: gainsboro;
 }
