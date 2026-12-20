@@ -107,7 +107,6 @@ function submit() {
 
   if (state.history.length === 0) {
     state.history.push(actual);
-    resultEl.textContent = `Recorded ${val}. Keep going.`;
     resultEl.className = 'result';
   } else {
     const prev = state.history[state.history.length - 1];
@@ -117,8 +116,6 @@ function submit() {
 
     state.predictions++;
     if (correct) state.correct++;
-
-    resultEl.textContent = `Recorded ${val}. Keep going.`;
     resultEl.className = 'result'; 
 
     update(prev, actual);
