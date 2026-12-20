@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Deciguesser</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Deciguesser</h1>
+      <p class="subtitle">
+        Enter numbers 0–9. The computer learns your pattern and tries to guess
+        your next number.
+      </p>
+
+      <div id="stats" class="stats">No data yet.</div>
+
+      <div id="prediction" class="prediction">Make your first entry.</div>
+
+      <div class="input-row">
+        <input
+          type="number"
+          id="input"
+          min="0"
+          max="9"
+          placeholder="0–9"
+          autofocus />
+        <button id="submit">Submit</button>
+      </div>
+
+      <div id="result" class="result"></div>
+
+      <button id="reset" class="reset">Reset all data</button>
+    </main>
+
+    <script src="script.js"></script>
+  </body>
+</html>
