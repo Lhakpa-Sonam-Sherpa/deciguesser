@@ -87,23 +87,12 @@ const resultEl = document.getElementById('result');
 
 function updateUI() {
   const n = state.history.length;
-  const acc = state.predictions > 0
-    ? ((state.correct / state.predictions) * 100).toFixed(1) + '%'
-    : '—';
-  statsEl.textContent =
-    `Recorded: ${n}  ·  Predictions: ${state.predictions}  ·  ` +
-    `Correct: ${state.correct}  ·  Accuracy: ${acc}`;
 
-  if (state.history.length === 0) {
-    predictionEl.textContent = 'Make your first entry — no guess yet.';
-  } else {
-    const prev = state.history[state.history.length - 1];
-    const probs = predictNext(prev);
-    const guess = argmax(probs);
-    const conf = (Math.max(...probs) * 100).toFixed(1);
-    predictionEl.textContent =
-      `I'm guessing your next number will be ${guess} (${conf}% confidence)`;
-  }
+  statsEl.textContent = `Numbers entered: ${n}`;
+
+  predictionEl.textContent = n === 0
+    ? 'Enter your first number to begin.'
+    : 'Keep going. Predictions are hidden while you play.';
 }
 
 function submit() {
@@ -118,7 +107,7 @@ function submit() {
 
   if (state.history.length === 0) {
     state.history.push(actual);
-    resultEl.textContent = `Recorded ${val}. Now I can start predicting.`;
+    resultEl.textContent = `Recorded ${val}. Keep going.`;
     resultEl.className = 'result';
   } else {
     const prev = state.history[state.history.length - 1];
@@ -129,10 +118,8 @@ function submit() {
     state.predictions++;
     if (correct) state.correct++;
 
-    resultEl.textContent = correct
-      ? `I guessed ${guess}. You entered ${val}. ✓ Correct!`
-      : `I guessed ${guess}. You entered ${val}. ✗ Failed`;
-    resultEl.className = 'result ' + (correct ? 'correct' : 'failed');
+    resultEl.textContent = `Recorded ${val}. Keep going.`;
+    resultEl.className = 'result'; 
 
     update(prev, actual);
     state.history.push(actual);
