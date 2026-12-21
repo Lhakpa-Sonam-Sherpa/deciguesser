@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Deciguesser — Safe data migration</title>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; background: #0b1020; color: #edf1fa; display: grid; place-items: center; padding: 24px; }
+    main { width: min(100%, 650px); background: #121a2d; border: 1px solid #293550; border-radius: 18px; padding: 28px; box-shadow: 0 20px 70px #0005; }
+    h1 { margin: 0 0 8px; font-size: clamp(1.5rem, 4vw, 2rem); }
+    p { color: #aebbd2; line-height: 1.55; }
+    .status { border: 1px solid #34425d; background: #0d1527; border-radius: 12px; padding: 14px; margin: 16px 0; line-height: 1.5; overflow-wrap: anywhere; }
+    label { display: block; font-size: .92rem; color: #cbd5e6; margin: 14px 0 7px; }
+    input { display: block; width: 100%; padding: 12px 13px; border: 1px solid #40506e; border-radius: 10px; background: #0b1221; color: #fff; font: inherit; }
+    button { border: 0; border-radius: 10px; padding: 12px 16px; background: #8bc5ff; color: #071321; font-weight: 700; font-size: .95rem; cursor: pointer; }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+    .secondary { background: #273751; color: #edf1fa; }
+    .warning { color: #ffd58a; }
+    .good { color: #8fe0b2; }
+    .bad { color: #ff9e9e; }
+    small { color: #8291aa; display: block; margin-top: 8px; line-height: 1.5; }
+    code { color: #b7d9ff; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Deciguesser data migration</h1>
+  <p>This one-time tool copies your existing number history and trained model into Supabase. It does not change or delete your browser data.</p>
+
+  <div id="localStatus" class="status">Checking for saved browser data…</div>
+  <div id="authStatus" class="status">Checking your Supabase sign-in…</div>
+
+  <section id="authSection">
+    <label for="email">Your invited account email</label>
+    <input id="email" type="email" autocomplete="email" placeholder="you@example.com">
+    <div class="actions">
+      <button id="sendLink">Send sign-in link</button>
+      <button id="signOut" class="secondary" hidden>Sign out</button>
+    </div>
+    <small>Uses passwordless email sign-in and will not create a new account. Open the email on this same browser after the migration page has been deployed.</small>
+  </section>
+
+  <section>
+    <label for="backupFile">Or choose your backup JSON (optional)</label>
+    <input id="backupFile" type="file" accept="application/json,.json">
+    <small>The page first checks <code>deciguesser-state-v2</code> in this site's local storage. A selected JSON file takes priority.</small>
+  </section>
+
+  <div id="databaseStatus" class="status">Database status will appear after you sign in.</div>
+  <div class="actions">
+    <button id="importButton" disabled>Import history and model</button>
+    <button id="refreshButton" class="secondary">Re-check status</button>
+  </div>
+  <div id="result" class="status" aria-live="polite">Nothing has been imported yet.</div>
+  <small class="warning">Safety: the import button is enabled only when the signed-in account has no existing entries or model checkpoints. Keep your original backup until the verification is complete.</small>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+  // These are public browser credentials. Never put a service-role or sb_secret key here.
+  const SUPABASE_URL = 'https://uirrotacpzdxwfyfxmwl.supabase.co';
+  const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_H5_nJFZQvcGbd73KDS36_w_yD7BLIoJ';
+  const STORAGE_KEY = 'deciguesser-state-v2';
+
+  const { createClient } = window.supabase;
+  const supabaseClient = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+    auth: { autoRefreshToken: true, persistSession: true, detectSessionInUrl: true }
+  });
+
+  const $ = (id) => document.getElementById(id);
+  let selectedBackup = null;
+  let activeState = null;
+  let signedInUser = null;
+  let databaseIsEmpty = false;
+
+  function show(id, message, kind = '') {
+    const element = $(id);
+    element.textContent = message;
+    element.className = 'status' + (kind ? ' ' + kind : '');
+  }
+
+  function validateState(candidate) {
+    if (!candidate || typeof candidate !== 'object') throw new Error('The backup is not a JSON object.');
+    if (!Array.isArray(candidate.history) || candidate.history.length < 1) throw new Error('No number history was found.');
+    if (!candidate.history.every((n) => Number.isInteger(n) && n >= 0 && n <= 9)) throw new Error('History must contain only digits 0–9.');
+    if (!Array.isArray(candidate.W) || candidate.W.length !== 10 || !candidate.W.every((row) => Array.isArray(row) && row.length === 10 && row.every(Number.isFinite))) throw new Error('The model weight matrix must be 10 × 10 numeric values.');
+    if (!Array.isArray(candidate.b) || candidate.b.length !== 10 || !candidate.b.every(Number.isFinite)) throw new Error('The model must contain 10 numeric bias values.');
+    if (!Number.isInteger(candidate.correct) || candidate.correct < 0 || !Number.isInteger(candidate.predictions) || candidate.predictions < 0 || candidate.correct > candidate.predictions) throw new Error('The prediction counters are invalid.');
+    return candidate;
+  }
+
+  function getLocalState() {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    return validateState(JSON.parse(raw));
+  }
+
+  function setActiveState() {
+    try {
+      activeState = selectedBackup || getLocalState();
+      if (!activeState) {
+        show('localStatus', 'No local state found. Choose your deciguesser-backup.json file above.', 'warning');
+        return;
+      }
+      show('localStatus', `Valid state found: ${activeState.history.length} numbers · ${activeState.predictions} predictions · ${activeState.correct} correct · 10 × 10 weights and 10 biases.`, 'good');
+    } catch (error) {
+      activeState = null;
+      show('localStatus', `Saved data could not be validated: ${error.message}`, 'bad');
+    }
+    updateImportButton();
+  }
+
+  function updateImportButton() {
+    $('importButton').disabled = !(signedInUser && activeState && databaseIsEmpty);
+  }
+
+  async function checkDatabase() {
+    if (!signedInUser) {
+      databaseIsEmpty = false;
+      show('databaseStatus', 'Sign in to check your private database.');
+      updateImportButton();
+      return;
+    }
+    const [entries, checkpoints] = await Promise.all([
+      supabaseClient.from('number_entries').select('position', { count: 'exact', head: true }),
+      supabaseClient.from('model_checkpoints').select('id', { count: 'exact', head: true })
+    ]);
+    if (entries.error || checkpoints.error) {
+      databaseIsEmpty = false;
+      show('databaseStatus', `Could not inspect the database: ${(entries.error || checkpoints.error).message}`, 'bad');
+      updateImportButton();
+      return;
+    }
+    const entryCount = entries.count || 0;
+    const checkpointCount = checkpoints.count || 0;
+    databaseIsEmpty = entryCount === 0 && checkpointCount === 0;
+    if (databaseIsEmpty) {
+      show('databaseStatus', 'Database is empty for this account. It is ready for a one-time import.', 'good');
+    } else {
+      show('databaseStatus', `Database is not empty: ${entryCount} entries and ${checkpointCount} checkpoints. Import is disabled to prevent duplicates.`, 'warning');
+    }
+    updateImportButton();
+  }
+
+  async function refreshAuthAndStatus() {
+    const { data, error } = await supabaseClient.auth.getUser();
+    if (error) {
+      signedInUser = null;
+      show('authStatus', `Not signed in: ${error.message}`, 'warning');
+    } else if (data.user) {
+      signedInUser = data.user;
+      show('authStatus', `Signed in as ${data.user.email}.`, 'good');
+      $('signOut').hidden = false;
+      $('email').value = data.user.email || $('email').value;
+    } else {
+      signedInUser = null;
+      show('authStatus', 'Not signed in. Send yourself a one-time email sign-in link.');
+      $('signOut').hidden = true;
+    }
+    await checkDatabase();
+  }
+
+  $('backupFile').addEventListener('change', async (event) => {
+    const file = event.target.files && event.target.files[0];
+    selectedBackup = null;
+    if (!file) { setActiveState(); return; }
+    try {
+      selectedBackup = validateState(JSON.parse(await file.text()));
+      show('result', `Loaded ${file.name}. Browser storage has not been changed.`, 'good');
+    } catch (error) {
+      show('result', `Backup file rejected: ${error.message}`, 'bad');
+    }
+    setActiveState();
+  });
+
+  $('sendLink').addEventListener('click', async () => {
+    const email = $('email').value.trim();
+    if (!email) { show('result', 'Enter the email address of your invited account.', 'warning'); return; }
+    $('sendLink').disabled = true;
+    const redirectTo = new URL('migrate.html', window.location.href).href;
+    const { error } = await supabaseClient.auth.signInWithOtp({
+      email,
+      options: { emailRedirectTo: redirectTo, shouldCreateUser: false }
+    });
+    $('sendLink').disabled = false;
+    if (error) show('result', `Could not send sign-in link: ${error.message}`, 'bad');
+    else show('result', 'Sign-in link sent. Open the email on this same browser, then return to this page.', 'good');
+  });
+
+  $('signOut').addEventListener('click', async () => {
+    const { error } = await supabaseClient.auth.signOut();
+    if (error) show('result', `Sign-out failed: ${error.message}`, 'bad');
+    await refreshAuthAndStatus();
+  });
+
+  $('refreshButton').addEventListener('click', async () => {
+    setActiveState();
+    await refreshAuthAndStatus();
+  });
+
+  $('importButton').addEventListener('click', async () => {
+    if (!signedInUser || !activeState || !databaseIsEmpty) return;
+    const confirmed = window.confirm(`Import ${activeState.history.length} historical numbers and the current model checkpoint into this Supabase account? Your browser data will NOT be deleted.`);
+    if (!confirmed) return;
+
+    $('importButton').disabled = true;
+    show('result', 'Importing… Keep this page open until verification completes.');
+    const { data, error } = await supabaseClient.rpc('import_deciguesser_initial_state', {
+      p_history: activeState.history,
+      p_weights: activeState.W,
+      p_biases: activeState.b,
+      p_correct: activeState.correct,
+      p_predictions: activeState.predictions
+    });
+
+    if (error) {
+      show('result', `Import failed: ${error.message}. No browser data was deleted. Check the SQL function and database status before retrying.`, 'bad');
+      await checkDatabase();
+      return;
+    }
+
+    const [entries, checkpoint] = await Promise.all([
+      supabaseClient.from('number_entries').select('position', { count: 'exact', head: true }),
+      supabaseClient.from('model_checkpoints').select('trained_through_position,correct_count,prediction_count').order('created_at', { ascending: false }).limit(1).maybeSingle()
+    ]);
+
+    const expected = activeState.history.length;
+    const verified = !entries.error && !checkpoint.error &&
+      entries.count === expected && checkpoint.data &&
+      checkpoint.data.trained_through_position === expected &&
+      checkpoint.data.correct_count === activeState.correct &&
+      checkpoint.data.prediction_count === activeState.predictions;
+
+    if (verified) {
+      show('result', `Import verified. ${entries.count} numbers saved; the model checkpoint and counters match. Your localStorage and backup file remain untouched.`, 'good');
+    } else {
+      show('result', `The import RPC returned ${JSON.stringify(data)}, but the follow-up verification did not match. Do not retry or clear local storage. Check the database tables before taking further action.`, 'bad');
+    }
+    await checkDatabase();
+  });
+
+  setActiveState();
+  supabaseClient.auth.onAuthStateChange(() => {
+    // Defer reads until the auth callback finishes to avoid blocking Supabase auth.
+    setTimeout(() => refreshAuthAndStatus(), 0);
+  });
+  refreshAuthAndStatus();
+</script>
+</body>
+</html>
