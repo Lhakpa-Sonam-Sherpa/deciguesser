@@ -1,50 +1,62 @@
 # Deciguesser
 
-Deciguesser is a small browser-based experiment in online learning. It observes a sequence of digits from **0 to 9**, tries to predict the next digit, and updates its model as each new digit is entered.
+Deciguesser is a small experiment that studies patterns in human choices of single digits (0–9). Its training page records a sequence of manually selected digits and updates a lightweight online-learning model after each entry.
 
-**Live demo:** https://deciguesser.vercel.app/
+**The training page does not reveal the model's prediction while you are choosing a number.** The model evaluates each prediction internally, then learns from the actual digit you submit.
 
-## How the current version works
+## Current model
 
-The current version is a sequence-learning demo:
+The current model is online softmax regression with ten classes. It uses the immediately preceding digit as context:
 
-1. Enter a digit from `0` to `9`.
-2. The model uses the most recently entered digit to estimate which digit is likely to come next.
-3. When you enter the next digit, the app checks whether its previous prediction was correct.
-4. The model updates its weights using that result, then continues learning from the sequence.
+`score(next digit i) = W[previous digit][i] + b[i]`
 
-The model is a simple **online softmax-regression classifier** with 10 possible output classes (digits `0`–`9`). It uses a 10 × 10 weight table to learn the relationship between the previous digit and the next digit, plus one bias value for each possible next digit.
+A softmax converts the ten scores into probabilities. After a new digit is recorded, one gradient-descent update adjusts the model's weights and biases.
 
-The page currently displays its prediction and whether that prediction matched the next digit. This makes the current version useful for experimenting with sequential learning, but it is **not a fully blind test**: seeing the prediction could influence the digit a person chooses next.
-
-## Training mode and blind challenge mode
-
-These are two different ways to evaluate the idea:
-
-- **Sequence-learning mode (current):** A person enters digits one after another. Each new digit provides the answer used to score and update the previous prediction.
-- **Blind challenge mode (planned):** The model makes a prediction and shows it only to a middleman. The middleman asks the participant to choose a digit without revealing the model's guess. The middleman records the participant's answer, compares it with the hidden prediction, and then uses the result as another learning signal.
-
-Blind challenge mode is a planned feature; it is **not implemented in the current version**. Keeping the prediction hidden from the participant is important because the goal is to test the model against the participant's uninfluenced choice, rather than a choice affected by seeing the guess.
+This is intentionally a simple baseline, not a claim that the model can reliably predict an individual person's choices. More advanced sequence features and statistical comparisons will be considered after the dataset and analytics pipeline are established.
 
 ## Data and privacy
 
-The current app saves its model state and entered sequence in the browser's `localStorage`, so the data remains available after a page reload in the same browser. The current client-side app does not send that saved state to a server. Use the **Reset** control to erase the saved sequence, model weights, and prediction statistics in that browser.
+- Supabase PostgreSQL is the source of truth for the number sequence and model checkpoints.
+- Access requires an existing, authenticated owner account. The app requests sign-in with `shouldCreateUser: false`.
+- Row Level Security limits reads to rows owned by the authenticated account. The database append function also checks the canonical dataset owner.
+- Browser code uses only the Supabase project URL and publishable key. Never put a Supabase secret or `service_role` key in frontend code.
+- Number entries are append-only through a database function. Each successful submission, its pre-update prediction record, and the updated model checkpoint are committed atomically.
+- The browser stores the authentication session through Supabase Auth, but it does not store the training history or model weights as its source of truth.
+- Use **Export backup** regularly and keep an independent copy outside the browser.
 
-## Run locally
-
-No build step is required for the current version.
-
-1. Clone or download this repository.
-2. Open `index.html` in a modern web browser.
-
-The project can also be deployed as a static website, for example with Vercel.
+Historical entries imported from the original version have their order and digit values preserved. The old version did not save each individual prediction probability vector, so detailed prediction-event analytics begin with new entries recorded after this integration.
 
 ## Project files
 
-- `index.html` — page structure and input controls.
-- `style.css` — page styling.
-- `script.js` — prediction model, online updates, browser storage, and interaction logic.
+- `index.html` — training page and owner sign-in interface.
+- `script.js` — model logic, Supabase authentication, database loading and append calls.
+- `style.css` — main visual styling.
+- `supabase-ui.css` — styles for authentication, sync status and recovery controls.
+- `supabase_persistence_migration.sql` — additional database objects for atomic append and prediction history.
 
-## Limitations
+## Database setup
 
-Deciguesser is an experimental learning demo, not a guarantee that a person's choices can be predicted. The current model conditions its next-digit prediction on the immediately preceding digit; it does not yet use a richer history of the sequence or implement the planned intermediary-based blind challenge.
+The initial Supabase schema and one-time import function must already have been applied. For the persistence integration, run `supabase_persistence_migration.sql` in the Supabase SQL Editor.
+
+Then deploy `index.html`, `script.js`, and `supabase-ui.css` to the repository root. Keep `style.css` unless you intentionally redesign the visual theme.
+
+## Safe operation
+
+- Do not manually delete or edit historical rows or model checkpoints.
+- The training page intentionally has no Reset button.
+- If a save cannot be confirmed, use **Retry save**. The same request ID is reused to make the retry idempotent.
+- If the page reports a stale dataset, use **Reload from database** before entering another digit.
+- A successful save is confirmed by the database before the page clears the input.
+
+## Planned work
+
+1. Statistical analytics: digit frequency, recency, streaks, transitions and n-gram patterns.
+2. Prediction-only page that reads a trained model without accepting training input.
+3. Blind middleman challenge mode.
+4. Model comparisons against random, frequency and Markov baselines.
+
+These are planned features, not part of the current training page.
+
+## Live site
+
+https://deciguesser.vercel.app/

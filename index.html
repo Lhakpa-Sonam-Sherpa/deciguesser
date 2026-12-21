@@ -3,37 +3,98 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#101522" />
     <title>Deciguesser</title>
     <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="supabase-ui.css" />
   </head>
   <body>
     <main>
       <h1>Deciguesser</h1>
       <p class="subtitle">
-        Enter numbers 0–9. The computer learns your pattern and tries to guess
-        your next number.
+        A private experiment in learning patterns from human number choices.
       </p>
 
-      <div id="stats" class="stats">No data yet.</div>
+      <section id="authPanel" class="auth-panel" aria-labelledby="authHeading">
+        <h2 id="authHeading">Private access</h2>
+        <p>
+          Sign in with the invited owner account to continue. New public
+          accounts cannot be created.
+        </p>
+        <form id="authForm" class="auth-row">
+          <label class="sr-only" for="email">Owner email address</label>
+          <input
+            id="email"
+            type="email"
+            autocomplete="email"
+            placeholder="Owner email address"
+            required />
+          <button id="sendLink" type="submit">Send sign-in link</button>
+        </form>
+        <p
+          id="authMessage"
+          class="small-status"
+          role="status"
+          aria-live="polite"></p>
+      </section>
 
-      <div id="prediction" class="prediction">Make your first entry.</div>
+      <section id="appPanel" hidden aria-label="Number entry">
+        <div class="account-bar">
+          <span id="accountLabel" class="small-status"></span>
+          <button id="signOut" class="secondary-button" type="button">
+            Sign out
+          </button>
+        </div>
 
-      <div class="input-row">
-        <input
-          type="number"
-          id="input"
-          min="0"
-          max="9"
-          placeholder="Enter only one digit"
-          autofocus />
-        <button id="submit">Submit</button>
-      </div>
+        <div id="stats" class="stats" aria-live="polite">
+          Loading your saved data…
+        </div>
 
-      <div id="result" class="result"></div>
+        <form id="entryForm" class="input-row" autocomplete="off">
+          <label class="sr-only" for="input">Enter a digit from 0 to 9</label>
+          <input
+            type="number"
+            id="input"
+            min="0"
+            max="9"
+            step="1"
+            inputmode="numeric"
+            autocomplete="off"
+            aria-label="Enter a digit from 0 to 9"
+            required />
+          <button id="submit" type="submit" disabled>Submit</button>
+        </form>
 
-      <button id="reset" class="reset">Reset all data</button>
+        <p
+          id="syncStatus"
+          class="small-status"
+          role="status"
+          aria-live="polite">
+          Connecting to your private dataset…
+        </p>
+        <p id="result" class="result" role="alert" aria-live="assertive"></p>
+
+        <div id="recoveryPanel" class="recovery-panel" hidden>
+          <p id="recoveryMessage"></p>
+          <div class="recovery-actions">
+            <button id="retrySave" type="button">Retry save</button>
+            <button id="reloadData" class="secondary-button" type="button">
+              Reload from database
+            </button>
+          </div>
+        </div>
+
+        <div class="utility-row">
+          <button id="exportBackup" class="secondary-button" type="button">
+            Export backup
+          </button>
+        </div>
+      </section>
     </main>
 
+    <!-- The Supabase publishable key is designed for browser use. Database access is
+       still enforced by authentication, Row Level Security, and server-side RPCs. -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="script.js"></script>
   </body>
 </html>
