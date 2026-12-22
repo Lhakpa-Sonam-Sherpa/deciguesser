@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#101522" />
+  <meta name="description" content="Private statistical analytics for the Deciguesser number sequence." />
+  <title>Deciguesser Analytics</title>
+  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="supabase-ui.css" />
+  <link rel="stylesheet" href="analytics.css" />
+</head>
+<body>
+  <main class="analytics-shell">
+    <header class="analytics-header">
+      <div>
+        <p class="eyebrow">PRIVATE RESEARCH DASHBOARD</p>
+        <h1>Deciguesser Analytics</h1>
+        <p class="subtitle">Explore the patterns in your collected number sequence.</p>
+      </div>
+      <nav class="page-nav" aria-label="Main navigation">
+        <a class="nav-link" href="./">Training page</a>
+        <button id="refreshButton" class="secondary-button" type="button" disabled>Refresh data</button>
+        <button id="signOutButton" class="secondary-button" type="button" hidden>Sign out</button>
+      </nav>
+    </header>
+
+    <section id="accessPanel" class="auth-panel" aria-labelledby="accessHeading">
+      <h2 id="accessHeading">Owner sign-in required</h2>
+      <p id="accessMessage">Sign in to Deciguesser on the training page first. Then return here and refresh this page. Analytics uses the same private sign-in session and does not write to your dataset.</p>
+      <a class="primary-link" href="./">Open training page</a>
+    </section>
+
+    <section id="dashboard" hidden>
+      <div class="dashboard-toolbar">
+        <div>
+          <div id="connectionStatus" class="small-status" role="status" aria-live="polite">Loading private data…</div>
+          <div id="dataSubtitle" class="muted-text"></div>
+        </div>
+        <label class="scope-control" for="scopeSelect">
+          <span>Analysis range</span>
+          <select id="scopeSelect">
+            <option value="all">All entries</option>
+            <option value="250">Last 250</option>
+            <option value="100">Last 100</option>
+            <option value="50">Last 50</option>
+          </select>
+        </label>
+      </div>
+
+      <section class="metric-grid" aria-label="Sequence summary">
+        <article class="metric-card">
+          <span class="metric-label">Entries in range</span>
+          <strong id="entryCount" class="metric-value">—</strong>
+          <span id="entryRange" class="metric-note">—</span>
+        </article>
+        <article class="metric-card">
+          <span class="metric-label">Distinct digits</span>
+          <strong id="distinctCount" class="metric-value">—</strong>
+          <span class="metric-note">Out of 10 possible digits</span>
+        </article>
+        <article class="metric-card">
+          <span class="metric-label">Immediate repeats</span>
+          <strong id="repeatRate" class="metric-value">—</strong>
+          <span id="repeatCount" class="metric-note">—</span>
+        </article>
+        <article class="metric-card">
+          <span class="metric-label">Shannon entropy</span>
+          <strong id="entropyValue" class="metric-value">—</strong>
+          <span class="metric-note">Bits; maximum 3.322 for 10 equally frequent digits</span>
+        </article>
+      </section>
+
+      <section class="panel" aria-labelledby="frequencyHeading">
+        <div class="panel-heading">
+          <div>
+            <p class="section-kicker">01 / DISTRIBUTION</p>
+            <h2 id="frequencyHeading">Digit frequency</h2>
+            <p class="panel-description">How often each digit appears in the selected part of your sequence.</p>
+          </div>
+          <span id="frequencyTotal" class="panel-aside"></span>
+        </div>
+        <div id="frequencyChart" class="frequency-chart" aria-label="Digit frequency chart"></div>
+        <div id="frequencyHighlights" class="highlight-strip"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="transitionHeading">
+        <div class="panel-heading">
+          <div>
+            <p class="section-kicker">02 / SEQUENTIAL RELATIONSHIPS</p>
+            <h2 id="transitionHeading">What follows each digit?</h2>
+            <p class="panel-description">Each row is the digit you entered first; each column is the next digit. Cell values are observed transition counts.</p>
+          </div>
+          <span id="transitionTotal" class="panel-aside"></span>
+        </div>
+        <div class="matrix-wrap">
+          <table id="transitionMatrix" class="transition-matrix">
+            <caption class="sr-only">Transition count matrix. Rows represent previous digits and columns represent following digits.</caption>
+          </table>
+        </div>
+        <p class="footnote">Darker cells indicate more observed transitions. Row percentages can differ because some digits appear more often than others.</p>
+      </section>
+
+      <section class="two-column-grid">
+        <section class="panel" aria-labelledby="patternsHeading">
+          <div class="panel-heading">
+            <div>
+              <p class="section-kicker">03 / COMBINATIONS</p>
+              <h2 id="patternsHeading">Frequent sequences</h2>
+              <p class="panel-description">The most repeated adjacent pairs and three-digit sequences.</p>
+            </div>
+          </div>
+          <div class="pattern-columns">
+            <div>
+              <h3>Pairs</h3>
+              <ol id="topPairs" class="ranked-list"></ol>
+            </div>
+            <div>
+              <h3>Triples</h3>
+              <ol id="topTriples" class="ranked-list"></ol>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel" aria-labelledby="streakHeading">
+          <div class="panel-heading">
+            <div>
+              <p class="section-kicker">04 / REPETITION</p>
+              <h2 id="streakHeading">Streaks & recency</h2>
+              <p class="panel-description">How long runs last and how recently each digit appeared.</p>
+            </div>
+          </div>
+          <div class="streak-summary">
+            <div class="mini-stat"><span>Current run</span><strong id="currentRun">—</strong></div>
+            <div class="mini-stat"><span>Longest run</span><strong id="longestRun">—</strong></div>
+          </div>
+          <div class="table-scroll">
+            <table class="recency-table">
+              <thead><tr><th>Digit</th><th>Count</th><th>Share</th><th>Last seen</th><th>Mean gap</th></tr></thead>
+              <tbody id="recencyBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+
+      <section class="panel" aria-labelledby="modelHeading">
+        <div class="panel-heading">
+          <div>
+            <p class="section-kicker">05 / MODEL EVALUATION</p>
+            <h2 id="modelHeading">Recorded prediction performance</h2>
+            <p class="panel-description">This section uses saved prediction events only. Historical imports did not contain per-entry probability records.</p>
+          </div>
+          <span id="eventSample" class="panel-aside"></span>
+        </div>
+        <div id="modelMetrics" class="model-metric-grid"></div>
+        <div id="modelNotice" class="notice" role="note"></div>
+        <details class="confusion-details">
+          <summary>View confusion matrix</summary>
+          <p class="footnote">Rows are model predictions; columns are actual digits. Only entries with recorded prediction events appear here.</p>
+          <div class="matrix-wrap"><table id="confusionMatrix" class="transition-matrix compact-matrix"></table></div>
+        </details>
+      </section>
+
+      <section class="data-note" aria-label="Data notes">
+        <strong>How to read this dashboard</strong>
+        <p>These are descriptive statistics about the sequence you entered. A frequent pattern does not automatically mean the next digit is predictable. The imported historical entries preserve sequence order, but most have no original timestamps; time-of-day and response-time analysis are therefore not available for that history.</p>
+      </section>
+    </section>
+
+    <section id="errorPanel" class="error-panel" hidden role="alert">
+      <h2>Analytics could not load</h2>
+      <p id="errorMessage"></p>
+      <button id="retryButton" type="button">Try again</button>
+    </section>
+
+    <footer class="analytics-footer">
+      <span>Deciguesser · Private, read-only analytics</span>
+      <span id="lastUpdated"></span>
+    </footer>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="analytics.js"></script>
+</body>
+</html>
