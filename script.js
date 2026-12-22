@@ -44,6 +44,7 @@
   let lastPosition = 0;
   let isLoading = false;
   let isSaving = false;
+  let restoreInputFocusAfterSave = false;
   let pendingOperation = null;
   let loadedUserId = null;
 
@@ -358,7 +359,6 @@
       setMessage(syncStatusEl, 'Saved securely · database is up to date.', 'success');
       resultEl.textContent = '';
       updateUI();
-      inputEl.focus();
     } catch (error) {
       recoveryPanel.hidden = false;
       recoveryMessageEl.textContent = `Save could not be confirmed: ${error.message}. Retry uses the same request ID, so it cannot create a duplicate. If the issue persists, reload from the database before continuing.`;
@@ -367,8 +367,20 @@
       submitBtn.disabled = true;
       inputEl.disabled = true;
     } finally {
+      const shouldRestoreInputFocus = !pendingOperation && restoreInputFocusAfterSave;
+      restoreInputFocusAfterSave = false;
       isSaving = false;
       setBusy(false);
+
+      // setBusy(false) re-enables the input. Focus it only after that happens.
+      // requestAnimationFrame lets the browser apply the enabled state first.
+      if (shouldRestoreInputFocus && !inputEl.disabled) {
+        requestAnimationFrame(() => {
+          if (!inputEl.disabled && !appPanel.hidden) {
+            inputEl.focus({ preventScroll: true });
+          }
+        });
+      }
     }
   }
 
@@ -384,11 +396,17 @@
     }
 
     resultEl.textContent = '';
+    // Enter in the input or clicking Submit should return the cursor to the
+    // number field after a successful database save.
+    restoreInputFocusAfterSave =
+      document.activeElement === inputEl || document.activeElement === submitBtn;
+
     try {
       pendingOperation = makePendingOperation(digit);
       await persistPendingOperation();
     } catch (error) {
       pendingOperation = null;
+      restoreInputFocusAfterSave = false;
       setMessage(resultEl, `Could not prepare this entry: ${error.message}`, 'error');
       setBusy(false);
     }
@@ -462,6 +480,14 @@
     reloadDataBtn.addEventListener('click', reloadFromDatabase);
     exportBackupBtn.addEventListener('click', exportBackup);
     signOutBtn.addEventListener('click', signOut);
+
+    // If the user deliberately interacts elsewhere while a save is pending,
+    // don't steal focus back when the request finishes.
+    document.addEventListener('pointerdown', (event) => {
+      if (isSaving && !entryForm.contains(event.target)) {
+        restoreInputFocusAfterSave = false;
+      }
+    });
 
     supabaseClient.auth.onAuthStateChange((_event, session) => {
       // Defer work out of the auth callback to avoid blocking Supabase's lock.
